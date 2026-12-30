@@ -1,12 +1,13 @@
 name: Katy scores
+# Each check starts the next one about 5 minutes later, because GitHub's own schedule often runs hours late.
+# The schedule below only restarts the chain if it ever breaks.
+# To stop the checks: Actions tab > Katy scores > "..." > Disable workflow.
 on:
   schedule:
-    - cron: '*/5 13-23,0-6 * * *'   # every 5 minutes, about 8 AM to 1 AM in Katy
-    - cron: '23 7-12 * * *'         # hourly overnight
+    - cron: '17,47 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
-  actions: write
 concurrency:
   group: katy-scores
 jobs:
@@ -14,13 +15,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check scores and save
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/katy-save.sh
-      - name: Keep the schedule switched on
-        if: always()
+  next:
+    needs: check
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: pause-between-checks   # 5-minute wait timer, which uses no machine while it waits
+    permissions:
+      actions: write
+    steps:
+      - name: Start the next check
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/katy-scores.yml/enable" || true
+        run: gh workflow run katy-scores.yml -R "$GITHUB_REPOSITORY" --ref main
