@@ -10,20 +10,37 @@ const TOP = 100;        // size of the board
 const KEEP = 150;       // players kept in the file, so nobody flickers in and out at #100
 const SWEEP = 4;        // longest-unchecked players refreshed every run, as a safety net
 const ACTIVE = 3 * 3600e3; // keep a close eye on players for this long after their last new score or badge
+const FRESH = 120e3;        // a copy made in the last two minutes counts as current
 const MAX_EVENTS = 5000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// Activate keeps saved copies of its answers, and some can be hours old. The changing number asks for a new one.
-// The game and room lists almost never change, so a saved copy is fine there.
-export async function get(p) {
+async function once(p) {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetch(API + p + (/\/(games|rooms)$/.test(p) ? '' : '?t=' + Date.now()), { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30000) });
-      if (r.status === 404) return null;
+      const r = await fetch(API + p, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30000) });
+      if (r.status === 404) return { body: null, made: Date.now() };
       if (!r.ok) throw new Error(p + ' -> ' + r.status);
-      return await r.json();
+      return { body: await r.json(), made: Date.parse(r.headers.get('last-modified')) || Date.now() };
     } catch (e) { if (i >= 2) throw e; await sleep(2000 * (i + 1)); }
   }
+}
+
+// Activate's servers each hand out their last saved copy, which can be hours old, and only then make a new one.
+// So look at when the copy was made, and ask again shortly after if it is old. Keeps the newest copy seen.
+export const stats = { old: 0, stuck: 0, oldest: 0 };
+export async function get(p) {
+  if (/\/(games|rooms)$/.test(p)) return (await once(p)).body; // these almost never change
+  let best;
+  for (let i = 0; i < 5; i++) {
+    const r = await once(`${p}?t=${Date.now()}`);
+    if (!best || r.made > best.made) best = r;
+    const age = Date.now() - best.made;
+    if (age < FRESH) return best.body;
+    if (!i) { stats.old++; stats.oldest = Math.max(stats.oldest, age); }
+    await sleep(1200);
+  }
+  stats.stuck++;
+  return best.body;
 }
 
 const enc = encodeURIComponent;
@@ -137,6 +154,7 @@ export async function run({ data, events, extra = [], now = Date.now(), fetcher 
   data.since ||= now;
   events = [...fresh.sort((a, b) => a.u.localeCompare(b.u) || !!a.b - !!b.b || (a.b ? a.b - b.b : a.g - b.g || a.l - b.l)), ...(events || [])].slice(0, MAX_EVENTS);
   log(`${Object.keys(P).length} players, ${queue.size} refreshed, ${fresh.filter(e => !e.b).length} new scores, ${fresh.filter(e => e.b).length} new badges, ${failed} skipped`);
+  log(`old copies replaced: ${stats.old - stats.stuck}, still old after 5 tries: ${stats.stuck}, oldest offered: ${Math.round(stats.oldest / 60000)} min`);
   if (queue.size && failed === queue.size) throw new Error('Every player lookup failed');
   return { data, events, fresh };
 }
