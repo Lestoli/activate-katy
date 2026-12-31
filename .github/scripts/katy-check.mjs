@@ -9,6 +9,7 @@ const UA = 'Mozilla/5.0 (compatible; KatyScoreTracker; +https://lestoli.github.i
 const TOP = 100;        // size of the board
 const KEEP = 150;       // players kept in the file, so nobody flickers in and out at #100
 const SWEEP = 4;        // longest-unchecked players refreshed every run, as a safety net
+const ACTIVE = 3 * 3600e3; // keep a close eye on players for this long after their last new score or badge
 const MAX_EVENTS = 5000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -75,6 +76,9 @@ export async function run({ data, events, extra = [], now = Date.now(), fetcher 
     if (P[k] ? P[k].yr !== x.score : x.playerRank >= cutoff) queue.set(k, x.playerName);
   }
   for (const n of extra) if (!P[key(n)]) queue.set(key(n), n);
+  // Badges can arrive without a new score, so anyone active lately is read on every check.
+  Object.entries(P).filter(([, p]) => p.last && now - p.last < ACTIVE).sort((a, b) => b[1].last - a[1].last).slice(0, 15)
+    .forEach(([k, p]) => queue.has(k) || queue.set(k, p.n));
   if (!first) Object.entries(P).sort((a, b) => a[1].at - b[1].at).slice(0, SWEEP)
     .forEach(([k, p]) => queue.has(k) || queue.set(k, p.n));
 
