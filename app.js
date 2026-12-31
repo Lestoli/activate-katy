@@ -80,15 +80,18 @@ const seg = (name, cur, opts) => `<div class="seg" role="group">` + opts.map(([v
 const finder = (id, ph, label) => `<form class="find" data-find="${id}"><input id="f-${id}" list="names" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${ph}" aria-label="${ph}"><button class="btn">${label}</button></form>`;
 
 /* ---------- log ---------- */
+const badge = id => D.badges?.find(b => b.id === id) || { n: 'Unknown badge', d: '' };
 function vLog() {
   const q = logQ.trim().toLowerCase();
-  const list = EV.filter(e => (logTop === '0' || (logTop === '1' ? e.top : !e.p)) && (!q || e.u.toLowerCase().includes(q) || gName(e.g).toLowerCase().includes(q)));
-  const seen = new Map(); for (const e of EV) { const s = seen.get(e.u); if (s) s.n++; else seen.set(e.u, { t: e.t, n: 1 }); }
+  const list = EV.filter(e => (logTop === '0' || (logTop === '1' ? e.top : logTop === '3' ? e.b : !e.p && !e.b)) && (!q || e.u.toLowerCase().includes(q) || (e.b ? badge(e.b).n : gName(e.g)).toLowerCase().includes(q)));
+  const seen = new Map(); for (const e of EV) { const s = seen.get(e.u); const k = e.b ? 'b' : 'n'; if (s) s[k]++; else seen.set(e.u, { t: e.t, n: 0, b: 0, [k]: 1 }); }
   let last = '', out = '';
   for (const e of list.slice(0, shown)) {
     const d = day(e.t);
     if (d !== last) { out += (last ? '</ol>' : '') + `<h2 class="day">${d}</h2><ol class="log">`; last = d; }
-    out += `<li class="${e.top ? 'first' : ''}"><time datetime="${new Date(e.t).toISOString()}">${clock(e.t)}</time><div><button class="who" data-player="${esc(e.u)}">${esc(e.u)}</button> ` + (e.p
+    out += `<li class="${e.top ? 'first' : ''}"><time datetime="${new Date(e.t).toISOString()}">${clock(e.t)}</time><div><button class="who" data-player="${esc(e.u)}">${esc(e.u)}</button> ` + (e.b
+        ? `earned the badge <span class="lv">${esc(badge(e.b).n)}</span><p class="mute small">${esc(badge(e.b).d)}</p><p class="new1 bdg">Badge</p>`
+        : e.p
         ? `has achieved a new high score in <span class="lv">${esc(gName(e.g))} ${e.l + 1}</span> of <span class="v">${num(e.v)}</span>, previous best was ${num(e.p)}`
         : `beat <span class="lv">${esc(gName(e.g))} ${e.l + 1}</span> for the first time with a score of <span class="v">${num(e.v)}</span><p class="new1">First clear</p>`) +
       (e.top ? `<p class="top1">Katy #1${e.r ? (e.v > e.r ? `, beating ${num(e.r)}` : ', tying the record') : ''}</p>` : '') + `</div></li>`;
@@ -96,10 +99,10 @@ function vLog() {
   if (last) out += '</ol>';
   main.innerHTML = `<h1>Who's been playing</h1>
   <p class="mute">Last checked <span id="checked">${ago(ST.checked)}</span>. Watching ${plural(RANKED.length, 'player')} since ${day(D.since)}, ${clock(D.since)}.</p>
-  ${seen.size ? `<div class="recent">${[...seen].slice(0, 15).map(([u, s]) => `<button data-player="${esc(u)}"><b>${esc(u)}</b><span>${ago(s.t)}, ${plural(s.n, 'score')}</span></button>`).join('')}</div>` : ''}
-  <div class="row gap"><input id="logq" value="${esc(logQ)}" placeholder="Filter by player or game" aria-label="Filter by player or game">${seg('logtop', logTop, [['0', 'All'], ['2', 'First clears'], ['1', 'Katy #1s']])}</div>
-  <div id="logout">${out || `<p class="empty">${EV.length ? 'No scores match that filter.' : 'No new scores yet. The first check saved everyone\'s current bests, so anything beaten from now on appears here.'}</p>`}
-  ${list.length > shown ? `<button class="btn sub gap" data-act="more">Show older scores</button>` : ''}</div>`;
+  ${seen.size ? `<div class="recent">${[...seen].slice(0, 15).map(([u, s]) => `<button data-player="${esc(u)}"><b>${esc(u)}</b><span>${ago(s.t)}, ${[s.n && plural(s.n, 'score'), s.b && plural(s.b, 'badge')].filter(Boolean).join(', ')}</span></button>`).join('')}</div>` : ''}
+  <div class="row gap"><input id="logq" value="${esc(logQ)}" placeholder="Filter by player, game or badge" aria-label="Filter by player, game or badge">${seg('logtop', logTop, [['0', 'All'], ['2', 'First clears'], ['1', 'Katy #1s'], ['3', 'Badges']])}</div>
+  <div id="logout">${out || `<p class="empty">${EV.length ? 'Nothing matches that filter.' : 'Nothing new yet. The first check saved everyone\'s current scores and badges, so anything new appears here.'}</p>`}
+  ${list.length > shown ? `<button class="btn sub gap" data-act="more">Show older entries</button>` : ''}</div>`;
 }
 
 /* ---------- player ---------- */
