@@ -13,10 +13,12 @@ const ACTIVE = 3 * 3600e3; // keep a close eye on players for this long after th
 const MAX_EVENTS = 5000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// Activate keeps saved copies of its answers, and some can be hours old. The changing number asks for a new one.
+// The game and room lists almost never change, so a saved copy is fine there.
 export async function get(p) {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetch(API + p, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30000) });
+      const r = await fetch(API + p + (/\/(games|rooms)$/.test(p) ? '' : '?t=' + Date.now()), { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30000) });
       if (r.status === 404) return null;
       if (!r.ok) throw new Error(p + ' -> ' + r.status);
       return await r.json();
