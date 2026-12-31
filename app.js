@@ -81,20 +81,37 @@ const finder = (id, ph, label) => `<form class="find" data-find="${id}"><input i
 
 /* ---------- log ---------- */
 const badge = id => D.badges?.find(b => b.id === id) || { n: 'Unknown badge', d: '' };
+// Teammates on one run get the same score, so matching entries spotted within 15 minutes become one.
+const names = us => { const b = us.map(u => `<button class="who" data-player="${esc(u)}">${esc(u)}</button>`); return b.length < 2 ? b[0] : b.slice(0, -1).join(', ') + ' and ' + b.at(-1); };
+function groupLog(list) {
+  const open = new Map(), out = [];
+  for (const e of list) {
+    const k = e.b ? 'b' + e.b : `${e.g}:${e.l}:${e.v}`, g = open.get(k);
+    if (g && g[0].t - e.t < 9e5 && !g.some(x => x.u === e.u)) g.push(e); else { const n = [e]; open.set(k, n); out.push(n); }
+  }
+  return out;
+}
+function logLine(es) {
+  const e = es[0], many = es.length > 1, us = names(es.map(x => x.u)), have = many ? 'have' : 'has';
+  if (e.b) return `${us} earned the badge <span class="lv">${esc(badge(e.b).n)}</span><p class="mute small">${esc(badge(e.b).d)}</p><p class="new1 bdg">Badge</p>`;
+  const lv = `<span class="lv">${esc(gName(e.g))} ${e.l + 1}</span>`, v = `<span class="v">${num(e.v)}</span>`, had = es.filter(x => x.p), fresh = es.filter(x => !x.p);
+  const top = es.filter(x => x.top), r = top.length ? Math.min(...top.map(x => x.r || 0)) : 0;
+  const gold = top.length ? `<p class="top1">Katy #1${r ? (e.v > r ? `, beating ${num(r)}` : ', tying the record') : ''}</p>` : '';
+  if (!had.length) return `${us} beat ${lv} for the first time with a score of ${v}<p class="new1">First clear</p>${gold}`;
+  if (!many) return `${us} has achieved a new high score in ${lv} of ${v}, previous best was ${num(e.p)}${gold}`;
+  const same = !fresh.length && had.every(x => x.p === had[0].p);
+  return `${us} ${have} achieved a new high score in ${lv} of ${v}${same ? `, previous best was ${num(had[0].p)} for ${es.length === 2 ? 'both' : 'all'}` : ''}` +
+    (same ? '' : `<p class="mute small">Previous best: ${had.map(x => `${esc(x.u)} ${num(x.p)}`).join(', ')}${fresh.length ? `. First clear for ${fresh.map(x => esc(x.u)).join(', ')}` : ''}</p>`) + gold;
+}
 function vLog() {
   const q = logQ.trim().toLowerCase();
-  const list = EV.filter(e => (logTop === '0' || (logTop === '1' ? e.top : logTop === '3' ? e.b : !e.p && !e.b)) && (!q || e.u.toLowerCase().includes(q) || (e.b ? badge(e.b).n : gName(e.g)).toLowerCase().includes(q)));
+  const list = groupLog(EV).filter(g => g.some(e => logTop === '0' || (logTop === '1' ? e.top : logTop === '3' ? e.b : !e.p && !e.b)) && (!q || g.some(e => e.u.toLowerCase().includes(q)) || (g[0].b ? badge(g[0].b).n : gName(g[0].g)).toLowerCase().includes(q)));
   const seen = new Map(); for (const e of EV) { const s = seen.get(e.u); const k = e.b ? 'b' : 'n'; if (s) s[k]++; else seen.set(e.u, { t: e.t, n: 0, b: 0, [k]: 1 }); }
   let last = '', out = '';
-  for (const e of list.slice(0, shown)) {
-    const d = day(e.t);
+  for (const g of list.slice(0, shown)) {
+    const e = g[0], d = day(e.t);
     if (d !== last) { out += (last ? '</ol>' : '') + `<h2 class="day">${d}</h2><ol class="log">`; last = d; }
-    out += `<li class="${e.top ? 'first' : ''}"><time datetime="${new Date(e.t).toISOString()}">${clock(e.t)}</time><div><button class="who" data-player="${esc(e.u)}">${esc(e.u)}</button> ` + (e.b
-        ? `earned the badge <span class="lv">${esc(badge(e.b).n)}</span><p class="mute small">${esc(badge(e.b).d)}</p><p class="new1 bdg">Badge</p>`
-        : e.p
-        ? `has achieved a new high score in <span class="lv">${esc(gName(e.g))} ${e.l + 1}</span> of <span class="v">${num(e.v)}</span>, previous best was ${num(e.p)}`
-        : `beat <span class="lv">${esc(gName(e.g))} ${e.l + 1}</span> for the first time with a score of <span class="v">${num(e.v)}</span><p class="new1">First clear</p>`) +
-      (e.top ? `<p class="top1">Katy #1${e.r ? (e.v > e.r ? `, beating ${num(e.r)}` : ', tying the record') : ''}</p>` : '') + `</div></li>`;
+    out += `<li class="${g.some(x => x.top) ? 'first' : ''}"><time datetime="${new Date(e.t).toISOString()}">${clock(e.t)}</time><div>${logLine(g)}</div></li>`;
   }
   if (last) out += '</ol>';
   main.innerHTML = `<h1>Who's been playing</h1>
