@@ -14,7 +14,7 @@ GITHUB_OUTPUT=$OUT node .github/scripts/katy-check.mjs "$W" extra-players.json
 cd "$W"; git add -A
 git config user.name "katy-scores"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 FRESH=$(sed -n 's/^fresh=//p' "$OUT")
-# New scores get their own commit. Quiet checks replace the last one, which keeps the repo small.
+# New scores and badges get their own commit. Quiet checks replace the last one, which keeps the repo small.
 if [ "$FRESH" = 0 ] && git rev-parse -q --verify HEAD^ >/dev/null; then git commit -q --amend --reset-author -m "Check: nothing new"
-else git commit -q -m "Check: $FRESH new scores"; fi
+else git commit -q -m "Check: $FRESH new"; fi
 git push -q "--force-with-lease=refs/heads/$B:$OLD" origin "HEAD:refs/heads/$B"

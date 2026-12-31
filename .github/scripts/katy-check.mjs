@@ -93,21 +93,23 @@ export async function run({ data, events, extra = [], now = Date.now(), fetcher 
         s[g] ||= []; while (s[g].length <= l) s[g].push(0); s[g][l] = Math.max(s[g][l], v);
       });
       const p = { n: d.playerName, rank: d.playerRank, total: d.totalScore, stand: d.standing, yr: d.yearlyScore, at: now, s, b: old?.b || [] };
-      if (gained.length) { p.last = now; for (const e of gained) fresh.push({ t: now, from: old.at, u: p.n, ...e }); }
-      else if (old?.last) p.last = old.last;
-      if (!old || gained.length || !old.b) {
-        const b = await fetcher(`/player/${enc(name)}/badges/${LOC}`).catch(() => null);
-        await sleep(pause);
-        if (Array.isArray(b)) {
-          p.b = b.filter(x => x.status).map(x => x.id);
-          data.badges = b.map(x => ({ id: x.id, n: x.name, d: x.description }));
-        }
+      if (old?.last) p.last = old.last;
+      for (const e of gained) fresh.push({ t: now, from: old.at, u: p.n, ...e });
+      const b = await fetcher(`/player/${enc(name)}/badges/${LOC}`).catch(() => null);
+      await sleep(pause);
+      if (Array.isArray(b) && b.length) {
+        const got = b.filter(x => x.status).map(x => x.id), had = new Set(p.b);
+        // An empty saved list means the badges were never read, so the first read is a starting point, not news.
+        if (had.size) for (const id of got) if (!had.has(id)) fresh.push({ t: now, from: old.at, u: p.n, b: id });
+        p.b = [...new Set([...p.b, ...got])];
+        data.badges = b.map(x => ({ id: x.id, n: x.name, d: x.description }));
       }
+      if (fresh.at(-1)?.u === p.n) p.last = now;
       P[k] = p;
     } catch (e) { failed++; log('skipped ' + name + ': ' + e.message); }
   }
 
-  if (first || fresh.length || now - (data.recAt || 0) > 3600e3) {
+  if (first || fresh.some(e => !e.b) || now - (data.recAt || 0) > 3600e3) {
     const rec = {};
     for (const r of rooms) {
       const h = await fetcher(`/location/${LOC}/rooms/${r.id}/highscores`);
@@ -120,15 +122,15 @@ export async function run({ data, events, extra = [], now = Date.now(), fetcher 
   for (const p of Object.values(P)) for (const g in p.s) p.s[g].forEach((v, l) => {
     const a = (data.records[g] ||= []); while (a.length <= l) a.push(0); a[l] = Math.max(a[l], v);
   });
-  for (const e of fresh) if (e.v >= data.records[e.g][e.l]) { e.top = 1; e.r = oldRec[e.g]?.[e.l] || 0; }
+  for (const e of fresh) if (!e.b && e.v >= data.records[e.g][e.l]) { e.top = 1; e.r = oldRec[e.g]?.[e.l] || 0; }
 
   const keepers = new Set([...extra.map(key), ...all.map(x => key(x.playerName))]);
   Object.entries(P).sort((a, b) => b[1].total - a[1].total).slice(KEEP).forEach(([k]) => keepers.has(k) || delete P[k]);
 
   data.loc = 'Katy';
   data.since ||= now;
-  events = [...fresh.sort((a, b) => a.u.localeCompare(b.u) || a.g - b.g || a.l - b.l), ...(events || [])].slice(0, MAX_EVENTS);
-  log(`${Object.keys(P).length} players, ${queue.size} refreshed, ${fresh.length} new scores, ${failed} skipped`);
+  events = [...fresh.sort((a, b) => a.u.localeCompare(b.u) || !!a.b - !!b.b || (a.b ? a.b - b.b : a.g - b.g || a.l - b.l)), ...(events || [])].slice(0, MAX_EVENTS);
+  log(`${Object.keys(P).length} players, ${queue.size} refreshed, ${fresh.filter(e => !e.b).length} new scores, ${fresh.filter(e => e.b).length} new badges, ${failed} skipped`);
   if (queue.size && failed === queue.size) throw new Error('Every player lookup failed');
   return { data, events, fresh };
 }
